@@ -121,7 +121,7 @@ Android custom graphics drivers are optional and user-imported into app-private 
 User flow:
 
 1. Open the in-game Graphics settings.
-2. Use `Select Custom Driver...` to launch Android DocumentsUI and choose a driver ZIP. The import path copies and extracts the ZIP into app-private storage, validates an `arm64-v8a` Vulkan driver soname such as `libvulkan_freedreno.so`, writes `driver.json`, and marks the selection as restart-required.
+2. Use `Select Custom Driver...` to launch Android DocumentsUI and choose a driver ZIP. The import path copies and extracts the ZIP into app-private storage, validates an `arm64-v8a` Vulkan driver soname such as `libvulkan_freedreno.so` (or an AdrenoTools `.adpkg` with `meta.json` `libraryName`), writes `driver.json`, and marks the selection as restart-required.
 3. Restart the app. The native Vulkan loader reads `files/gpu-drivers/active.json`, tries AdrenoTools/`volkInitializeCustom`, and automatically falls back to Android's system Vulkan loader on failure.
 4. Check `Graphics Driver` and `Loaded Driver Details` in Graphics settings. These rows report the actual loaded state, fallback reason, and Vulkan device/vendor/driver version, not just the saved selection.
 5. Use `Reset to System Driver` to clear the active selection. Imported driver files are preserved, but the app still needs a restart before Vulkan uses the reset state.

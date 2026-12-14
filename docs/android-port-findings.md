@@ -61,7 +61,7 @@ All Android runtime-writable paths should stay under the app sandbox. Do not add
 
 - Custom graphics driver support is Android-only, experimental, and Adreno/Turnip-focused. The default remains Android's system Vulkan driver.
 - Users import driver ZIPs through `BanjoSDLActivity`/DocumentsUI. The app copies them into cache, extracts validated entries under app-private `files/gpu-drivers/imports/<driver-id>/`, and persists only active selection metadata in `files/gpu-drivers/active.json`.
-- Valid driver packages must contain an `arm64-v8a` Vulkan driver soname such as `libvulkan_freedreno.so`, `vulkan.freedreno.so`, or `libvulkan.so`. Unsafe ZIP entries, wrong-ABI-only packages, and missing-soname packages are rejected and cleaned up.
+- Valid driver packages must contain an `arm64-v8a` Vulkan driver soname such as `libvulkan_freedreno.so`, `vulkan.freedreno.so`, or `libvulkan.so`, or use the AdrenoTools `.adpkg` layout (root `meta.json` + the `.so` named by its `libraryName`, ABI checked from the ELF header). Unsafe ZIP entries, wrong-ABI-only packages, and missing-soname packages are rejected and cleaned up.
 - Switching or resetting a custom driver requires an app restart. The Graphics settings rows `Graphics Driver` and `Loaded Driver Details` report runtime loader state, fallback messages, and Vulkan physical-device name/vendor/device/driverVersion.
 - Safe-mode launch command:
 

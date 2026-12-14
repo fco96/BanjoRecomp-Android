@@ -104,6 +104,37 @@ def find_abi_driver_file(directory: Path, filename: str, abi: str = REQUIRED_ABI
     return None
 
 
+def is_arm64_elf(path: Path) -> bool:
+    header = path.read_bytes()[:20]
+    return (
+        len(header) == 20
+        and header[:4] == b"\x7fELF"
+        and header[4] == 2
+        and header[5] == 1
+        and int.from_bytes(header[18:20], "little") == 183
+    )
+
+
+def find_adpkg_driver(import_dir: Path) -> tuple[Path, str] | None:
+    meta = import_dir / "meta.json"
+    if not meta.is_file():
+        return None
+    try:
+        library_name = json.loads(meta.read_text(encoding="utf-8")).get("libraryName", "")
+    except ValueError as exc:
+        raise ImportErrorForTest("GPU driver package meta.json is not valid JSON") from exc
+    if not library_name:
+        return None
+    if not library_name.endswith(".so") or "/" in library_name or "\\" in library_name or library_name.startswith("."):
+        raise ImportErrorForTest(f"GPU driver package meta.json libraryName must be a .so filename: {library_name}")
+    driver = import_dir / library_name
+    if not driver.is_file():
+        raise ImportErrorForTest(f"GPU driver package meta.json names a missing library: {library_name}")
+    if not is_arm64_elf(driver):
+        raise ImportErrorForTest(f"GPU driver package library is not an {REQUIRED_ABI} ELF: {library_name}")
+    return driver, library_name
+
+
 def import_fixture(zip_path: Path, imports_root: Path, display_name: str = "Turnip Test.zip") -> dict[str, object]:
     driver_id = f"turnip-test-{time.time_ns()}"
     import_dir = imports_root / driver_id
@@ -119,6 +150,10 @@ def import_fixture(zip_path: Path, imports_root: Path, display_name: str = "Turn
             if found is not None:
                 soname = candidate
                 break
+        if found is None:
+            adpkg = find_adpkg_driver(import_dir)
+            if adpkg is not None:
+                found, soname = adpkg
         if found is None or soname is None:
             for candidate in SONAME_ORDER:
                 if find_file_named(import_dir, candidate) is not None:
@@ -225,6 +260,28 @@ def main() -> None:
         metadata = import_fixture(multi_abi, imports_root)
         assert metadata["soname"] == "libvulkan.so"
         assert Path(str(metadata["dir"])).name == REQUIRED_ABI
+
+        arm64_elf = b"\x7fELF\x02\x01" + b"\x00" * 12 + (183).to_bytes(2, "little") + b"rest"
+        x86_64_elf = b"\x7fELF\x02\x01" + b"\x00" * 12 + (62).to_bytes(2, "little") + b"rest"
+
+        adpkg = root / "turnip.adpkg.zip"
+        make_zip(adpkg, {"meta.json": json.dumps({"libraryName": "vulkan.purple.so"}).encode(), "vulkan.purple.so": arm64_elf})
+        metadata = import_fixture(adpkg, imports_root)
+        assert metadata["soname"] == "vulkan.purple.so"
+        assert (Path(str(metadata["dir"])) / "vulkan.purple.so").is_file()
+
+        adpkg_wrong_abi = root / "adpkg-wrong-abi.zip"
+        make_zip(adpkg_wrong_abi, {"meta.json": json.dumps({"libraryName": "vulkan.x.so"}).encode(), "vulkan.x.so": x86_64_elf})
+        expect_rejected(adpkg_wrong_abi, imports_root, "adpkg non-arm64 library")
+
+        adpkg_missing = root / "adpkg-missing.zip"
+        make_zip(adpkg_missing, {"meta.json": json.dumps({"libraryName": "vulkan.gone.so"}).encode()})
+        expect_rejected(adpkg_missing, imports_root, "adpkg missing library")
+
+        for idx, bad_library in enumerate(["../escape.so", "sub/vulkan.so", ".hidden.so", "vulkan.txt"]):
+            adpkg_bad = root / f"adpkg-bad-{idx}.zip"
+            make_zip(adpkg_bad, {"meta.json": json.dumps({"libraryName": bad_library}).encode(), "sub/vulkan.so": arm64_elf})
+            expect_rejected(adpkg_bad, imports_root, f"adpkg libraryName {bad_library}")
 
         wrong_abi = root / "wrong-abi.zip"
         make_zip(wrong_abi, {"lib/x86_64/libvulkan_freedreno.so": b"wrong abi"})

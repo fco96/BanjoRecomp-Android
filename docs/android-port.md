@@ -106,7 +106,7 @@ The Android custom Vulkan driver path is Adreno/Turnip-focused and optional. Dri
 User/tester flow:
 
 1. Open Graphics settings and choose `Select Custom Driver...`.
-2. Pick a driver ZIP from Android DocumentsUI. The app copies it through cache, extracts it under `files/gpu-drivers/imports/<driver-id>/`, validates an `arm64-v8a` driver soname (`libvulkan_freedreno.so`, `vulkan.freedreno.so`, or `libvulkan.so`), and writes generated metadata.
+2. Pick a driver ZIP from Android DocumentsUI. The app copies it through cache, extracts it under `files/gpu-drivers/imports/<driver-id>/`, validates an `arm64-v8a` driver soname (`libvulkan_freedreno.so`, `vulkan.freedreno.so`, or `libvulkan.so`) or an AdrenoTools `.adpkg` layout (root `meta.json` whose `libraryName` names a root-level arm64 ELF `.so`, e.g. `vulkan.purple.so`), and writes generated metadata.
 3. Restart the app. Vulkan loader hot-swapping is not supported after RT64/Plume has initialized Vulkan.
 4. Confirm `Graphics Driver` / `Loaded Driver Details`. These rows report the actual runtime state and Vulkan physical-device properties; if custom loading failed, they should show system fallback plus the failure reason.
 5. Use `Reset to System Driver` to clear `active.json`. This preserves imported driver files and also requires restart before the reset affects Vulkan startup.

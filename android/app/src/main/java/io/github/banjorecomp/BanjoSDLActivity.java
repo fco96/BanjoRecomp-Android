@@ -920,6 +920,11 @@ public class BanjoSDLActivity extends SDLActivity {
             }
         }
 
+        ValidatedDriver adpkgDriver = findAdpkgDriver(importDir);
+        if (adpkgDriver != null) {
+            return adpkgDriver;
+        }
+
         for (String soname : GPU_DRIVER_SONAME_ORDER) {
             File driverFile = findFileNamed(importDir, soname);
             if (driverFile != null && driverFile.isFile()) {
@@ -928,6 +933,59 @@ public class BanjoSDLActivity extends SDLActivity {
             }
         }
         return null;
+    }
+
+    // AdrenoTools .adpkg layout: meta.json + driver .so at the ZIP root, named by meta.json "libraryName".
+    // There is no ABI folder, so the ABI is checked from the ELF header instead.
+    private ValidatedDriver findAdpkgDriver(File importDir) throws IOException {
+        String metaText = readTextFile(new File(importDir, "meta.json"));
+        if (metaText == null) {
+            return null;
+        }
+
+        String libraryName;
+        try {
+            libraryName = new JSONObject(metaText).optString("libraryName", "");
+        } catch (Exception e) {
+            throw new IOException("GPU driver package meta.json is not valid JSON");
+        }
+        if (libraryName.isEmpty()) {
+            return null;
+        }
+        if (!libraryName.endsWith(".so") || libraryName.contains("/") || libraryName.contains("\\")
+                || libraryName.startsWith(".")) {
+            throw new IOException("GPU driver package meta.json libraryName must be a .so filename: " + libraryName);
+        }
+
+        File driverFile = new File(importDir, libraryName);
+        if (!driverFile.isFile()) {
+            throw new IOException("GPU driver package meta.json names a missing library: " + libraryName);
+        }
+        if (!isArm64Elf(driverFile)) {
+            throw new IOException("GPU driver package library is not an " + GPU_DRIVER_REQUIRED_ABI + " ELF: " + libraryName);
+        }
+        return new ValidatedDriver(importDir, libraryName);
+    }
+
+    private static boolean isArm64Elf(File file) throws IOException {
+        byte[] header = new byte[20];
+        try (InputStream in = new FileInputStream(file)) {
+            int offset = 0;
+            while (offset < header.length) {
+                int read = in.read(header, offset, header.length - offset);
+                if (read == -1) {
+                    return false;
+                }
+                offset += read;
+            }
+        }
+        final int elfClass64 = 2;
+        final int elfDataLittleEndian = 1;
+        final int elfMachineAarch64 = 183;
+        int machine = (header[18] & 0xFF) | ((header[19] & 0xFF) << 8);
+        return header[0] == 0x7F && header[1] == 'E' && header[2] == 'L' && header[3] == 'F'
+                && header[4] == elfClass64 && header[5] == elfDataLittleEndian
+                && machine == elfMachineAarch64;
     }
 
     private File findAbiDriverFile(File directory, String filename, String abi) {
